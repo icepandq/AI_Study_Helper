@@ -1,4 +1,3 @@
-import axios from 'axios';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -9,9 +8,13 @@ import {
   TextInput,
 } from 'react-native';
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+import { useAuth } from '@/context/auth';
+import { api, errorMessage } from '@/lib/api';
+import { useTheme } from '@/hooks/use-theme';
 
 export default function StudyHelperScreen() {
+  const { user, signOut } = useAuth();
+  const theme = useTheme();
   const [prompt, setPrompt] = useState('');
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState('');
@@ -24,19 +27,10 @@ export default function StudyHelperScreen() {
     setAnswer('');
     setError('');
 
-    if (!API_URL) {
-      setError('Set EXPO_PUBLIC_API_URL in the React Native .env file.');
-      return;
-    }
-
     setLoading(true);
 
     try {
-      const { data } = await axios.post<{ text: string }>(
-        `${API_URL}/api/generate`,
-        { prompt: question },
-        { headers: { Accept: 'application/json' }, timeout: 45000 },
-      );
+      const { data } = await api.post<{ text: string }>('/generate', { prompt: question });
 
       if (typeof data?.text === 'string' && data.text.trim()) {
         setAnswer(data.text);
@@ -44,33 +38,35 @@ export default function StudyHelperScreen() {
         setError('The backend returned no answer.');
       }
     } catch (requestError) {
-      const message = axios.isAxiosError<{ message?: string }>(requestError)
-        ? requestError.response?.data?.message
-        : undefined;
-
-      setError(typeof message === 'string' ? message : 'Could not reach the backend. Check the server URL.');
+      setError(errorMessage(requestError));
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>IT311 Study Helper</Text>
-      <Text>Enter a question about an IT topic.</Text>
+    <ScrollView
+      style={{ backgroundColor: theme.background }}
+      contentContainerStyle={styles.screen}
+      keyboardShouldPersistTaps="handled">
+      <Text style={[styles.title, { color: theme.text }]}>IT311 Study Helper</Text>
+      <Text style={{ color: theme.text }}>Signed in as {user?.email}</Text>
+      <Button onPress={signOut} title="Log out" />
+      <Text style={{ color: theme.text }}>Enter a question about an IT topic.</Text>
       <TextInput
         accessibilityLabel="Question"
         multiline
         maxLength={2000}
         onChangeText={setPrompt}
         placeholder="Explain an API in two sentences."
-        style={styles.input}
+        placeholderTextColor={theme.textSecondary}
+        style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
         value={prompt}
       />
       <Button disabled={loading || !prompt.trim()} onPress={generate} title="Generate" />
       {loading && <ActivityIndicator accessibilityLabel="Generating an answer" />}
       {error !== '' && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-      {answer !== '' && <Text selectable style={styles.answer}>{answer}</Text>}
+      {answer !== '' && <Text selectable style={[styles.answer, { color: theme.text, backgroundColor: theme.backgroundElement }]}>{answer}</Text>}
     </ScrollView>
   );
 }
